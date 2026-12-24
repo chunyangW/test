@@ -17,92 +17,44 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. 读取仓库文件
       - name: Read repository
         uses: actions/checkout@v4
 
-      # 2. 配置 GitHub Pages
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      # 3. 将 Markdown 转换成 HTML
+      # 自动添加网页底部信息
+      - name: Add deployment information
+        run: |
+          updated=$(TZ=UTC-8 date '+%Y-%m-%d %H:%M:%S')
+          cat >> index.md <<EOF
+
+          <footer style="margin-top: 3rem; color: #666; line-height: 2;">
+            <div>最后更新时间：${updated}（北京时间）</div>
+            <div>当前版本：<code>${GITHUB_SHA:0:7}</code></div>
+            <div>网站构建次数：第 ${GITHUB_RUN_NUMBER} 次</div>
+          </footer>
+          EOF
+
+      # 构建网页
       - name: Convert Markdown to HTML
         uses: actions/jekyll-build-pages@v1
         with:
           source: ./
           destination: ./_site
 
-      # 4. 自动生成并添加网站信息
-      - name: Add deployment information
-        run: |
-          python3 <<'PY'
-          import os
-          from datetime import datetime
-          from zoneinfo import ZoneInfo
-          from pathlib import Path
-
-          # 获取北京时间
-          update_time = datetime.now(
-              ZoneInfo("Asia/Shanghai")
-          ).strftime("%Y-%m-%d %H:%M:%S")
-
-          # 获取当前提交的前7位哈希值
-          version = os.environ["GITHUB_SHA"][:7]
-
-          # 获取工作流运行编号
-          build_number = os.environ["GITHUB_RUN_NUMBER"]
-
-          # 生成网页底部信息
-          footer = f"""
-          <footer style="
-              max-width: 980px;
-              margin: 40px auto;
-              padding: 20px;
-              border-top: 1px solid #ddd;
-              color: #666;
-              font-size: 14px;
-              line-height: 2;
-              text-align: center;
-          ">
-              <div>🕐 最后更新时间：{update_time}</div>
-              <div>📌 当前版本：<code>{version}</code></div>
-              <div>🚀 网站构建次数：第 {build_number} 次</div>
-          </footer>
-          """
-
-          # 读取生成的 HTML 文件
-          path = Path("_site/index.html")
-          html = path.read_text(encoding="utf-8")
-
-          # 将信息插入网页底部
-          if "</body>" not in html:
-              raise ValueError("未找到 HTML body 结束标签")
-
-          html = html.replace("</body>", footer + "</body>", 1)
-
-          # 保存修改后的网页
-          path.write_text(html, encoding="utf-8")
-
-          # 在 Actions 日志中输出信息
-          print(f"最后更新时间：{update_time}")
-          print(f"当前版本：{version}")
-          print(f"网站构建次数：{build_number}")
-          PY
-
-      # 5. 检查生成的首页
+      # 检查网页
       - name: Check generated homepage
         run: |
           test -s _site/index.html
           grep -q "网站构建次数" _site/index.html
-          ls -lh _site/index.html
 
-      # 6. 上传构建产物
+      # 上传网页
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./_site
 
-  # 7. 部署网站
   deploy:
     needs: build
     runs-on: ubuntu-latest
